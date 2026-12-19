@@ -92,4 +92,77 @@ function openOrderCart(){catalogScrollBeforeCart=window.scrollY;update();documen
 document.getElementById('openCart').onclick=openOrderCart;document.getElementById('openDockCart').onclick=openOrderCart;
 document.getElementById('cart').addEventListener('close',()=>{if(catalogScrollBeforeCart!==null){window.scrollTo({top:catalogScrollBeforeCart,behavior:'instant'});catalogScrollBeforeCart=null;}});
 syncOrderDock();
+</script>
+<script>
+// Square Sandbox únicamente. No contiene credenciales ni habilita pagos reales.
+(() => {
+  'use strict';
+  const endpoint = 'https://glenys-square-sandbox.cimaapps-5fc.workers.dev/checkout';
+  const storageKey = 'glenys-cart-sandbox-v1';
+  const form = document.getElementById('checkout');
+  const status = document.getElementById('status');
+  const button = form.querySelector('button[type="submit"]');
+  let busy = false, pending = null;
+  const storage = {
+    read() { try { return JSON.parse(sessionStorage.getItem(storageKey) || '[]'); } catch { return []; } },
+    write() { try { sessionStorage.setItem(storageKey, JSON.stringify([...cart])); } catch {} }
+  };
+  const saved = storage.read();
+  if (Array.isArray(saved)) for (const entry of saved.slice(0, 40)) {
+    if (!Array.isArray(entry) || entry.length !== 2) continue;
+    const [key, quantity] = entry;
+    if (typeof key !== 'string' || !/^\d+:\d+$/.test(key) || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) continue;
+    const [id, option] = key.split(':').map(Number);
+    const product = products.find(p => p.id === id);
+    if (product && Number.isFinite(product.options[option]?.price)) cart.set(key, quantity);
+  }
+  const previousUpdate = update;
+  update = function () { previousUpdate(); storage.write(); };
+  update();
+  const notice = document.createElement('p');
+  notice.className = 'note';
+  notice.textContent = 'Prueba de Square: utiliza datos ficticios. No se cobra dinero real. El carrito se conserva al volver.';
+  button.before(notice);
+  const setButton = () => { button.textContent = document.getElementById('method').value === 'Delivery' ? 'Revisar delivery de prueba' : 'Continuar a Square · Prueba'; };
+  setButton();
+  document.getElementById('method').addEventListener('change', setButton);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (busy) return;
+    if (!cart.size) { status.textContent = 'Añade productos a tu pedido para continuar.'; return; }
+    if (!selectDate(document.getElementById('date').value) || !form.reportValidity()) { form.reportValidity(); return; }
+    if (document.getElementById('method').value === 'Delivery') {
+      status.textContent = 'Delivery pendiente de cotización con Glenys. Esta prueba no envía la dirección ni cobra productos o entrega. El pago de prueba en Square está disponible para recogida.';
+      return;
+    }
+    const payload = {
+      method: 'Recogida',
+      customer: { name: form.elements.name.value.trim(), email: form.elements.email.value.trim(), phone: form.elements.phone.value.trim() },
+      date: document.getElementById('date').value,
+      time: document.getElementById('preferredTime').value,
+      items: [...cart].map(([key, quantity]) => { const [id, option] = key.split(':').map(Number); return { id, option, quantity }; })
+    };
+    const fingerprint = JSON.stringify(payload);
+    if (!pending || pending.fingerprint !== fingerprint) pending = { fingerprint, id: crypto.randomUUID() };
+    payload.requestId = pending.id;
+    busy = true; button.disabled = true; form.setAttribute('aria-busy', 'true');
+    status.textContent = 'Preparando tu pago de prueba en Square…';
+    storage.write();
+    try {
+      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(25000) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'No pudimos preparar el pago de prueba. Inténtalo nuevamente.');
+      const destination = new URL(result.url);
+      if (result.sandbox !== true || destination.protocol !== 'https:' || destination.hostname !== 'sandbox.square.link') throw new Error('No se recibió un enlace de prueba válido de Square.');
+      status.textContent = 'Abriendo Square en modo de prueba. Tu carrito seguirá disponible al regresar.';
+      window.location.assign(destination.href);
+    } catch (error) {
+      status.textContent = error.name === 'TimeoutError' || error instanceof TypeError ? 'No pudimos conectar con Square. Tu carrito está guardado; revisa tu conexión e inténtalo de nuevo.' : error.message;
+    } finally {
+      busy = false; button.disabled = false; form.removeAttribute('aria-busy');
+    }
+  };
+})();
+
 </script></body></html>
+
