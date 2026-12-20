@@ -121,9 +121,9 @@ syncOrderDock();
   update();
   const notice = document.createElement('p');
   notice.className = 'note';
-  notice.textContent = 'Prueba de Square: utiliza datos ficticios. No se cobra dinero real. El carrito se conserva al volver.';
+  notice.textContent = 'Demo del formulario de Square: muestra el pedido, Tax y total. No permite completar un cobro. Utiliza datos ficticios; el carrito se conserva al volver.';
   button.before(notice);
-  const setButton = () => { button.textContent = document.getElementById('method').value === 'Delivery' ? 'Revisar delivery de prueba' : 'Continuar a Square · Prueba'; };
+  const setButton = () => { button.textContent = document.getElementById('method').value === 'Delivery' ? 'Revisar delivery de prueba' : 'Ver formulario de pago · Demo'; };
   setButton();
   document.getElementById('method').addEventListener('change', setButton);
   form.onsubmit = async event => {
@@ -152,9 +152,9 @@ syncOrderDock();
       const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(25000) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'No pudimos preparar el pago de prueba. Inténtalo nuevamente.');
-      const destination = new URL(result.url);
-      if (result.sandbox !== true || destination.protocol !== 'https:' || destination.hostname !== 'sandbox.square.link') throw new Error('No se recibió un enlace de prueba válido de Square.');
-      status.textContent = 'Abriendo Square en modo de prueba. Tu carrito seguirá disponible al regresar.';
+      const destination = new URL(result.preview_url || result.url);
+      if (result.sandbox !== true || destination.protocol !== 'https:' || destination.hostname !== 'checkout.square.site' || destination.pathname !== '/preview') throw new Error('No se recibió la vista del formulario de Square. Recarga esta página y vuelve a intentarlo.');
+      status.textContent = 'Abriendo el formulario visual de Square. Esta demo no cobra dinero; tu carrito seguirá disponible al regresar.';
       window.location.assign(destination.href);
     } catch (error) {
       status.textContent = error.name === 'TimeoutError' || error instanceof TypeError ? 'No pudimos conectar con Square. Tu carrito está guardado; revisa tu conexión e inténtalo de nuevo.' : error.message;
